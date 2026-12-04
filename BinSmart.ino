@@ -1,4 +1,4 @@
-const char SW_VERSION[] = "v3.12";
+const char SW_VERSION[] = "v3.13";
 
 #include <WiFi.h>  // standard Arduino/ESP32
 #include <WebServer.h>  // standard Arduino/ESP32
@@ -93,6 +93,7 @@ void setup() {
 
     // Shelly 1PM: Read eco mode setting and PV power
     if (ShellyCommand(PM1_ADDR, PM_CONFIG) && ShellyCommand(PM1_ADDR, PM_CH0_STATUS)) telnet.println("Shelly 1PM found");
+    enph_on = pm1_eco_mode;  // assume Enphase relay is not in sync with eco mode
     CheckErrors();
 
     // Shelly 2PM: Read eco mode setting, turn off Meanwell relay, make sure Hoymiles relay state matches BMS discharging switch
@@ -161,8 +162,7 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
                 http.find("total_power");
                 power_grid = http.parseFloat();  // read grid power from http response
             }
-            if (!strncmp(command, PM_CH0_STATUS, 10)) {
-                // read power from Shelly 1PM or 2PM
+            if (!strncmp(command, PM_CH0_STATUS, 10)) {  // read power from Shelly 1PM or 2PM
                 http.find("apower");
                 if (ip_addr == PM1_ADDR) power_pv = http.parseFloat();
                 if (ip_addr == PM2_ADDR) {
@@ -170,15 +170,19 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
                     if (power_new > 0) power_ess = power_ess*PM2_MW_POWER_CORR;  // power correction for positive (charging) power
                 }
             }
-            if (!strcmp(command, PM_CH0_ON)) {  // Meanwell relay turned on
-                ts_MW = millis();  // reset Shelly MW timer
-                mw_counter += !mw_on;
-                mw_on = true;
+            if (!strcmp(command, PM_CH0_ON)) {
+                if (ip_addr == PM2_ADDR) {  // Meanwell relay turned on
+                    ts_MW = millis();  // reset Shelly MW timer
+                    mw_counter += !mw_on;
+                    mw_on = true;
+                }
             }
-            if (!strcmp(command, PM_CH0_OFF)) {  // Meanwell relay turned off
-                mw_counter += mw_on;
-                mw_on = false;
-                ledcWrite(PWM_OUTPUT_PIN, 0);  // MW turned off: also turn off optocoupler LED
+            if (!strcmp(command, PM_CH0_OFF)) {
+                if (ip_addr == PM2_ADDR) {  // Meanwell relay turned off
+                    mw_counter += mw_on;
+                    mw_on = false;
+                    ledcWrite(PWM_OUTPUT_PIN, 0);  // MW turned off: also turn off optocoupler LED
+                }
             }
             if (!strcmp(command, PM_CH1_ON)) {  // Hoymiles relay turned on
                 hm_counter += !hm_on;
@@ -200,10 +204,10 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
     // Shelly command failed
     http.stop();
     if (!strcmp(command, PM_ECO_MODE_OFF)) return false;  // turning eco mode off frequently fails, just retry next cycle
-    if (!strncmp(command, PM_CH0_STATUS, 10) && (ip_addr == PM1_ADDR)) {  // reading power from Shelly 1PM might have failed due to unplugged module
-        power_pv = 0;
-        return false;
-    }
+    // if (!strncmp(command, PM_CH0_STATUS, 10) && (ip_addr == PM1_ADDR)) {  // reading power from Shelly 1PM might have failed due to unplugged module
+    //    power_pv = 0;
+    //    return false;
+    // }
     if (ip_addr == EM_ADDR) strcpy(error_str, "3EM");
     if (ip_addr == PM1_ADDR) strcpy(error_str, "1PM");
     if (ip_addr == PM2_ADDR) strcpy(error_str, "2PM");
@@ -541,9 +545,13 @@ void FinishCycle() {
     // Make sure Hoymiles relay state matches BMS discharge switch (i.e. Hoymiles AC on/off state matches DC on/off state)
     if (hm_on != bms_disch_on) ShellyCommand(PM2_ADDR, (bms_disch_on) ? PM_CH1_ON : PM_CH1_OFF);
 
-    // Set Shelly 1PM eco mode (turn off just before sunrise, turn on at sunset)
-    if ((min_of_day >= sunrise-1) && (min_of_day < sunset) && pm1_eco_mode) pm1_eco_mode = !ShellyCommand(PM1_ADDR, PM_ECO_MODE_OFF);
-    if (((min_of_day < sunrise-1) || (min_of_day >= sunset)) && !pm1_eco_mode) pm1_eco_mode = ShellyCommand(PM1_ADDR, PM_ECO_MODE_ON);
+    // Sync Shelly 1PM Enphase relay with eco mode
+    if (!pm1_eco_mode && !enph_on) enph_on = ShellyCommand(PM1_ADDR, PM_CH0_ON);
+    if (pm1_eco_mode && enph_on) enph_on = !ShellyCommand(PM1_ADDR, PM_CH0_OFF);
+
+    // Set Shelly 1PM eco mode (turn off 30 min before sunrise, turn on 30 min after sunset)
+    if ((min_of_day >= sunrise-30) && (min_of_day < sunset+30) && pm1_eco_mode) pm1_eco_mode = !ShellyCommand(PM1_ADDR, PM_ECO_MODE_OFF);
+    if (((min_of_day < sunrise-30) || (min_of_day >= sunset+30)) && !pm1_eco_mode) pm1_eco_mode = ShellyCommand(PM1_ADDR, PM_ECO_MODE_ON);
 
     // Set Shelly 2PM eco mode (turn off when charging/discharging, turn on when charging/discharging inactive and impossible)
     if ((power_new || (power_pv >= MW_MIN_POWER-power_grid_target)) && pm2_eco_mode) pm2_eco_mode = !ShellyCommand(PM2_ADDR, PM_ECO_MODE_OFF);
@@ -579,7 +587,7 @@ void FinishCycle() {
     if (millis()-ts_cycle < cycle_delay-SHELLY_HTTP_TIME) delay(cycle_delay-SHELLY_HTTP_TIME-(millis()-ts_cycle));
 
     // daytime: read PV power from Shelly 1PM (should take less than SHELLY_HTTP_TIME)
-    if ((min_of_day >= sunrise) && (min_of_day < sunset)) ShellyCommand(PM1_ADDR, PM_CH0_STATUS);
+    if (!pm1_eco_mode) ShellyCommand(PM1_ADDR, PM_CH0_STATUS);
     else power_pv = 0;
 
     // check for any errors during last cycle, flash LED to indicate end of cycle and error status
