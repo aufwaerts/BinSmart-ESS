@@ -63,7 +63,7 @@ int filter_cycles = POWER_FILTER_CYCLES;  // number of cycles during which power
 bool pm1_eco_mode, pm2_eco_mode;  // eco mode of Shellies
 bool manual_mode, auto_recharge;  // special ESS operating modes
 bool em_data_cleared;  // indicates if Shelly 3EM energy data has been cleared
-bool mw_on, hm_on;  // state of Shelly 2PM Meanwell/Hoymiles relays
+bool mw_on, hm_on, enph_on;  // state of Shelly 1PM/2PM Meanwell/Hoymiles/Enphase relays
 unsigned long mw_counter, hm_counter;  // counter for Meanwell/Hoymiles Shelly relay operations
 char cycle_str[400];  // cycle status string
 char command;  // user command (read via telnet)
