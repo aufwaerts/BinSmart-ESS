@@ -20,7 +20,9 @@ const char EM_RESET[] = "/reset_data";
 const char PM_CONFIG[] = "/rpc/Shelly.GetConfig";
 const char PM_CH0_STATUS[] = "/rpc/Switch.GetStatus?id=0";
 const char PM_CH1_STATUS[] = "/rpc/Switch.GetStatus?id=1";
-const char PM_CH0_ON[] = "/relay/0?turn=on&timer=60";
+const char PM_CH0_ON[] = "/relay/0?turn=on";
+#define MW_TIMER "60"
+const char PM_CH0_ON_TIMER[] = "/relay/0?turn=on&timer=" MW_TIMER;
 const char PM_CH0_OFF[] = "/relay/0?turn=off";
 const char PM_CH1_ON[] = "/relay/1?turn=on";
 const char PM_CH1_OFF[] = "/relay/1?turn=off";
@@ -47,10 +49,9 @@ const float PM2_MW_POWER_CORR = 1.006;  // Power correction factor for MW power 
 
 // Time/timer settings
 const unsigned long PROCESSING_DELAY = 2000;  // minimum delay (in msecs) for power changes to take effect
-const unsigned long HTTP_TIMEOUT = 5000;  // max waiting time (in msecs) during http requests
+const unsigned long HTTP_TIMEOUT = 6000;  // max waiting time (in msecs) during http requests
 const unsigned long SHELLY_HTTP_TIME = 100;  // normal max execution time (in msecs) of Shelly HTTP command
 const unsigned long DDNS_UPDATE_INTERVAL = 60;  // DDNS IP address check interval (in secs)
-const unsigned long MW_KEEPALIVE = 40;  // number of secs after which Shelly 2PM receives "keep Meanwell alive" message (must be less than corresponding Shelly webhook timer value)
 const unsigned long RF24_KEEPALIVE = 43;  // number of secs after which Hoymiles RF24 interface receives "keep alive" message (must be less than one minute)
 const unsigned long RF24_WAIT = 50;  // min Hoymiles RF24 waiting time (in msecs) after previous response
 const unsigned long RF24_TIMEOUT = 1000;  // max waiting time (in msecs) for RF24 ACKs after writeFast()
@@ -77,7 +78,7 @@ const int MW_LOW_POWER_THRESHOLD = 31;  // power output below MW_LOW_POWER_THRES
 
 // Hoymiles/RF24 comms parameters
 const byte RF24_CHANNEL = 03; // Possible RF24 channles for Hoymiles comms are 03, 23, 40, 61, 75; frequency in MHz is 2400 + channel
-const byte RF24_PALEVEL = RF24_PA_MIN; // Possible RF24 PA levels are RF24_PA_MIN, RF24_PA_LOW, RF24_PA_HIGH, RF24_PA_MAX
+const byte RF24_PALEVEL = RF24_PA_LOW; // Possible RF24 PA levels are RF24_PA_MIN, RF24_PA_LOW, RF24_PA_HIGH, RF24_PA_MAX
 const byte HM_RADIO_ID[] = {0x01, HM_SN[2], HM_SN[3], HM_SN[4], HM_SN[5]};
 const byte HM_TURNON = 0x00;
 const byte HM_TURNOFF = 0x01;
@@ -87,10 +88,10 @@ const byte HM_POWERLIMIT = 0x0B;
 const int HM_MIN_POWER = -15;  // Hoymiles turned off above min_power (power would be too unstable)
 const int HM_MAX_POWER = -180;  // Limit of linear power output range
 const int HM_LOW_POWER_THRESHOLD = -61;  // Hoymiles power output above this threshold is unstable
-const int HM_LOW_POWER_TOLERANCE = 15;  // Max tolerated positive deviation from target power when Hoymiles is below HM_LOW_POWER_THRESHOLD
+const int HM_LOW_POWER_TOLERANCE = 15;  // Max tolerated positive deviation from target power when Hoymiles is above HM_LOW_POWER_THRESHOLD
 
 // Battery protection voltage settings in millivolts
-const int VCELL_PROT_OFFSET = 50;
+const int VCELL_PROT_OFFSET = 50;  // Automatic battery recharge wll be activated if ESS voltage is VCELL_PROT_OFFSET below VCELL_UVP
 const int VCELL_OVP = 3450;  // ESS OVP voltage (at least VCELL_PROT_OFFSET below BMS Cell OVPR)
 const int VCELL_OVPR = 3350;  // ESS OVPR voltage (at least VCELL_PROT_OFFSET below VCELL_OVP)
 const int VCELL_UVPR = 3200;  // ESS UVPR voltage (at least VCELL_PROT_OFFSET above VCELL_UVP)
