@@ -1,4 +1,4 @@
-const char SW_VERSION[] = "v3.14";
+const char SW_VERSION[] = "v3.15";
 
 #include <WiFi.h>  // standard Arduino/ESP32
 #include <WebServer.h>  // standard Arduino/ESP32
@@ -512,8 +512,8 @@ void FinishCycle() {
     en_from_batt += hrs_cycle * (pbat < 0) * -pbat;
     en_to_batt += hrs_cycle * (pbat > 0) * pbat;
 
-    // Check for new min household power consumption
-    if (power_cons < power_cons_min) {
+    // Check for new min household power consumption (only when ESS is asleep)
+    if (pm1_eco_mode && pm2_eco_mode && (power_cons < power_cons_min)) {
         power_cons_min = power_cons;
         minpower_uxt = unixtime;
     }
@@ -850,7 +850,6 @@ void UserIO() {
                     en_from_grid = en_grid_to_cons = en_grid_to_ess = 0;  // Reset grid energy counters
                     en_from_ess = en_to_ess = en_ess_to_cons = en_ess_to_grid = 0;  // Reset ESS energy counters
                     en_from_batt = en_to_batt = 0;  // Reset ESS DC energy counters
-                    power_cons_min = 10000;  // Reset min household power consumption
                     energy_uxt = unixtime;
                     strcpy(resp_str, "Energy stats reset to zero\r\n\n");
                     break;
