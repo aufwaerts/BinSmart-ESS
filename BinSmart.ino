@@ -1,4 +1,4 @@
-const char SW_VERSION[] = "v3.15";
+const char SW_VERSION[] = "v3.16";
 
 #include <WiFi.h>  // standard Arduino/ESP32
 #include <WebServer.h>  // standard Arduino/ESP32
@@ -161,17 +161,21 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
                 http.find("total_power");
                 power_grid = http.parseFloat();  // read grid power from http response
             }
-            if (!strcmp(command, PM_CH0_STATUS) || !strcmp(command, PM_CH1_STATUS)) {  // read power from Shelly 1PM or 2PM
-                if (ip_addr == PM1_ADDR) {
+            if (!strcmp(command, PM_CH0_STATUS)) {  // read CH0 power from Shelly 1PM or 2PM
+                if (ip_addr == PM1_ADDR) {  // read switch state and power from Shelly 1PM
                     enph_on = http.findUntil("output\":true", "output\":false");
                     http.find("apower");
                     power_pv = http.parseFloat();
                 }
-                if (ip_addr == PM2_ADDR) {
+                if (ip_addr == PM2_ADDR) {  // read charging power from Shelly 2PM
                     http.find("apower");
                     power_ess = http.parseFloat();
-                    if (power_ess > 0) power_ess = power_ess*PM2_MW_POWER_CORR;  // correction for Meanwell charging power reading
+                    if (power_ess > 0) power_ess = power_ess*PM2_MW_POWER_CORR;  // correction for Meanwell charging power
                 }
+            }
+            if (!strcmp(command, PM_CH1_STATUS)) {  // read discharging power from Shelly 2PM
+                http.find("apower");
+                power_ess = -http.parseFloat(); // negate discharging power for calculations
             }
             if (!strcmp(command, PM_CH0_ON_TIMER)) {  // Meanwell relay turned on
                 ts_MW = millis();  // reset Shelly MW timer
