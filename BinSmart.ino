@@ -1,4 +1,4 @@
-const char SW_VERSION[] = "v3.17";
+const char SW_VERSION[] = "v3.18";
 
 #include <WiFi.h>  // standard Arduino/ESP32
 #include <WebServer.h>  // standard Arduino/ESP32
@@ -120,11 +120,11 @@ void setup() {
 
 void loop() {
 
-    ShellyCommand(EM_ADDR, EM_STATUS);  // read time and grid power from Shelly 3EM
     BMSCommand(RS485_READ_VOLTAGES);  // read cell voltages from BMS
-    if (power_new > 0) ShellyCommand(PM2_ADDR, PM_CH0_STATUS);  // read ESS charging power from Shelly 2PM channel 0
-    if (power_new < 0) ShellyCommand(PM2_ADDR, PM_CH1_STATUS); // read ESS discharging power from Shelly 2PM channel 1
-    BMSCommand(RS485_READ_CURRENT);  // read charging/discharging current and DC power from BMS
+    ShellyCommand(EM_ADDR, EM_STATUS);  // read time and grid power from Shelly 3EM
+    if (power_new > 0) ShellyCommand(PM2_ADDR, PM_CH0_STATUS);  // read ESS charging AC power from Shelly 2PM channel 0
+    if (power_new < 0) ShellyCommand(PM2_ADDR, PM_CH1_STATUS); // read ESS discharging AC power from Shelly 2PM channel 1
+    if (power_new) BMSCommand(RS485_READ_CURRENT);  // read charging/discharging current and DC power from BMS
     SetNewPower();  // calculate charging/discharging power limits and setting, apply new power setting
     FinishCycle();  // update energy stats, do maintenance tasks, print status info, handle user command, read PV power, check errors, flash LED
 }
@@ -211,11 +211,6 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
 }
 
 bool BMSCommand(const byte command[]) {
-
-    if ((command[RS485_DATA_ID_POS] == RS485_CURRENT_ID) && !power_new) {
-        cbat = pbat = 0;  // batt current and power is zero if ESS is turned off
-        return true;
-    }
 
     if (millis()-ts_BMS < BMS_WAIT) delay(BMS_WAIT-(millis()-ts_BMS));  // minimum delay after previous BMS communication
 
@@ -591,8 +586,8 @@ void FinishCycle() {
     // wait until power change has stabilized
     if (millis()-ts_cycle < cycle_delay) delay(cycle_delay-(millis()-ts_cycle));
 
-    // assumption for next cycle: ESS power reading equals ESS power setting
-    power_ess = power_new;
+    power_ess = power_new;  // assumption for next cycle: ESS power reading equals ESS power setting
+    if (!power_new) cbat = pbat = 0;  // batt current and batt power are zero if ESS is turned off
 }
 
 void CheckErrors() {
