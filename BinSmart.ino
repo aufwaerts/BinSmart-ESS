@@ -1,4 +1,4 @@
-const char SW_VERSION[] = "v3.16";
+const char SW_VERSION[] = "v3.17";
 
 #include <WiFi.h>  // standard Arduino/ESP32
 #include <WebServer.h>  // standard Arduino/ESP32
@@ -122,20 +122,14 @@ void loop() {
 
     ShellyCommand(EM_ADDR, EM_STATUS);  // read time and grid power from Shelly 3EM
     BMSCommand(RS485_READ_VOLTAGES);  // read cell voltages from BMS
-    ShellyCommand(PM2_ADDR, (power_new > 0) ? PM_CH0_STATUS : PM_CH1_STATUS); // read ESS AC power from Shelly 2PM
+    if (power_new > 0) ShellyCommand(PM2_ADDR, PM_CH0_STATUS);  // read ESS charging power from Shelly 2PM channel 0
+    if (power_new < 0) ShellyCommand(PM2_ADDR, PM_CH1_STATUS); // read ESS discharging power from Shelly 2PM channel 1
     BMSCommand(RS485_READ_CURRENT);  // read charging/discharging current and DC power from BMS
     SetNewPower();  // calculate charging/discharging power limits and setting, apply new power setting
     FinishCycle();  // update energy stats, do maintenance tasks, print status info, handle user command, read PV power, check errors, flash LED
 }
 
 bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
-
-    if (ip_addr == PM2_ADDR) {
-        if (!strncmp(command, PM_CH0_STATUS, 10)) {  // command is "read ESS power from Shelly 2PM"
-            power_ess = power_new;  // assumption: power reading equals power setting
-            if (!power_new) return true;  // no need to read ESS power from Shelly 2PM if ESS is turned off
-        }
-    }
 
     if (WiFi.status() != WL_CONNECTED) {  // no need to carry on if WiFi is disconnected
         strcpy(error_str, "WIFI disconnected");
@@ -175,7 +169,8 @@ bool ShellyCommand(const IPAddress ip_addr, const char command[]) {
             }
             if (!strcmp(command, PM_CH1_STATUS)) {  // read discharging power from Shelly 2PM
                 http.find("apower");
-                power_ess = -http.parseFloat(); // negate discharging power for calculations
+                power_ess = http.parseFloat(); // negate discharging power for calculations
+                if (power_ess > 0) power_ess = -power_ess;  // discharging power is always negative
             }
             if (!strcmp(command, PM_CH0_ON_TIMER)) {  // Meanwell relay turned on
                 ts_MW = millis();  // reset Shelly MW timer
@@ -595,6 +590,9 @@ void FinishCycle() {
 
     // wait until power change has stabilized
     if (millis()-ts_cycle < cycle_delay) delay(cycle_delay-(millis()-ts_cycle));
+
+    // assumption for next cycle: ESS power reading equals ESS power setting
+    power_ess = power_new;
 }
 
 void CheckErrors() {
